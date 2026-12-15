@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chillquarium</title>
+<meta name="claude:search" content="A relaxing 3D fish tank game drawn with texel splatting: every surface is made of chunky world-locked pixel squares, so the pixel art stays steady while you orbit the camera around the tank. Drop food, collect the coins your fish drop, buy guppies, sunfins, puffers, snails, clams and decorations, and save up for the golden shell. A calm aquarium money game with no enemies.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bar:#0b2f3a;--edge:#051a21;--ink:#e8f6f3;--dim:#93bcc1;--gold:#ffd34d;--coral:#ff7a59;--sea:#3fd1b5}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:radial-gradient(110% 90% at 50% 45%,#164a57 0%,#0a2a33 45%,#04141a 100%);color:var(--ink);font:16px/1.35 "Pixelify Sans",ui-rounded,system-ui,sans-serif;overflow:hidden}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:10px 16px;background:var(--bar);border-bottom:3px solid var(--edge)}
+h1{margin:0;font-size:28px;line-height:1.05;font-weight:700;color:var(--sea)}
+#money{font-size:28px;line-height:1.05;font-weight:700;color:var(--gold);min-width:5ch}
+#goal{display:grid;gap:3px;flex:1 1 180px;max-width:320px;font-size:13px;color:var(--dim)}
+#goal i{display:block;height:10px;background:#062029;border:2px solid var(--edge)}
+#goal b{display:block;height:100%;width:0;background:var(--gold)}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-inline-start:auto}
+button,select{font:inherit;font-size:15px;color:var(--ink);background:#134653;border:2px solid var(--edge);border-radius:4px;padding:6px 10px;min-height:40px;cursor:pointer}
+button:hover:not(:disabled),select:hover{background:#1a5a69}
+button:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+button[aria-pressed=true]{background:var(--sea);color:#05242b}
+#stats{font-size:13px;color:var(--dim)}
+#stage{position:relative;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas.drag{cursor:grabbing}canvas.hot{cursor:pointer}canvas.place{cursor:crosshair}
+#fx{position:absolute;inset:0;pointer-events:none}
+.pop{position:absolute;transform:translate(-50%,-50%);font-weight:700;font-size:18px;color:var(--gold);text-shadow:0 2px 0 #000,0 0 6px #000;animation:up 1s ease-out forwards;white-space:nowrap}
+.pop.g{color:var(--sea)}.pop.r{color:#ffb4a3}
+@keyframes up{to{transform:translate(-50%,-150%);opacity:0}}
+#tip{position:absolute;left:50%;top:12px;transform:translateX(-50%);max-width:calc(100% - 24px);padding:7px 14px;background:#06222bdd;border:2px solid var(--edge);border-radius:4px;font-size:15px;text-align:center;pointer-events:none}
+#tip:empty{display:none}
+#hint{position:absolute;left:12px;bottom:10px;right:12px;font-size:13px;color:var(--dim);text-shadow:0 1px 0 #000;pointer-events:none}
+#shop{display:flex;gap:8px;overflow-x:auto;padding:10px 12px;background:var(--bar);border-top:3px solid var(--edge);scroll-snap-type:x proximity}
+#shop h2{flex:none;writing-mode:vertical-rl;transform:rotate(180deg);margin:0;font-size:13px;font-weight:600;color:var(--dim);text-align:center}
+.card{flex:none;scroll-snap-align:start;width:138px;display:grid;grid-template-columns:auto 1fr;gap:2px 8px;align-content:start;text-align:start;padding:8px;background:#0f3d49;min-height:84px}
+.card s{grid-row:span 2;width:18px;height:18px;margin-top:2px;border:2px solid var(--edge);text-decoration:none;box-shadow:inset -4px -4px 0 #0004}
+.card b{font-weight:600;font-size:15px;line-height:1.15}
+.card em{font-style:normal;color:var(--gold);font-size:15px}
+.card small{grid-column:1/-1;font-size:13px;color:var(--dim);line-height:1.2}
+.card:disabled{opacity:.45;cursor:not-allowed}
+.card.on{outline:3px solid var(--gold)}
+#nogl{position:absolute;inset:0;display:none;place-items:center;padding:24px;text-align:center}
+@media(max-width:600px){h1{font-size:22px}#money{font-size:22px}.tools button,.tools select{font-size:13px;padding:4px 8px}#stats{display:none}}
+@media(prefers-reduced-motion:reduce){.pop{animation:none;opacity:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Chillquarium</h1>
+  <div id="money">$0</div>
+  <div id="goal"><span id="goalt">Golden shell: $20,000</span><i><b id="goalb"></b></i></div>
+  <div class="tools">
+    <span id="stats"></span>
+    <label><span class="sr" hidden>Texel size</span>
+      <select id="tex" aria-label="Texel size">
+        <option value="0.08">Chunky texels</option>
+        <option value="0.055" selected>Medium texels</option>
+        <option value="0.04">Fine texels</option>
+      </select></label>
+    <button id="dbg" aria-pressed="false">Show splats</button>
+    <button id="snd" aria-pressed="true">Sound</button>
+    <button id="reset">Reset</button>
+  </div>
+</header>
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <div id="fx"></div>
+  <div id="tip"></div>
+  <div id="hint">Drag to orbit · scroll or pinch to zoom · click the water to drop food ($5) · click coins to collect</div>
+  <div id="nogl">This game needs WebGL 2, which this browser did not provide.</div>
+</div>
+<nav id="shop" aria-label="Shop"></nav>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const cv=$('#gl');
+const gl=cv.getContext('webgl2',{antialias:false,alpha:true,premultipliedAlpha:true});
+if(!gl){$('#nogl').style.display='grid';throw new Error('no webgl2');}
+const {abs,min,max,hypot,sin,cos,atan2,floor,random,PI,exp}=Math;
+
+/* ---------- tank geometry ---------- */
+const TW=8,TD=4.6,TH=4.4,HW=TW/2,HD=TD/2,WT=TH-0.32;
+const sandH=(x,z)=>0.45+0.1*sin(x*0.8+0.5)*cos(z*1.1)+0.05*sin(x*2.1+z*1.7)-0.14*(z/HD);
+const hash=(x,y,z)=>{const s=sin(x*127.1+y*311.7+z*74.7)*43758.5453;return s-floor(s);};
+const cl=(v,a,b)=>v<a?a:v>b?b:v;
+const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+const rand=(a,b)=>a+random()*(b-a);
+
+/* ---------- shaders ---------- */
+const VS=`#version 300 es
+precision highp float;
+invariant gl_Position;
+layout(location=0) in vec2 aC;
+layout(location=1) in vec3 aP;
+layout(location=2) in vec3 aN;
+layout(location=3) in vec3 aK;
+uniform mat4 uM,uV,uPr;
+uniform vec3 uCam;
+uniform float uHalf,uT;
+uniform int uKind;
+uniform vec4 uP,uTint,uTank;
+uniform vec2 uFog;
+out vec3 vC;out vec2 vU;
+vec2 rot(vec2 q,float a){float c=cos(a),s=sin(a);return vec2(c*q.x-s*q.y,s*q.x+c*q.y);}
+void main(){
+  vec3 p=aP,n=aN;
+  if(uKind==1){float b=clamp((0.12-p.x)/0.75,0.,1.);p.z+=uP.x*sin(uP.y-p.x*4.5)*b*b+uP.x*0.2*sin(uP.y)*(1.-b);}
+  else if(uKind==2){float h=max(p.y,0.);p.x+=sin(uT*0.8+uP.y+p.y*1.4)*0.05*h*h*uP.x;p.z+=cos(uT*0.6+uP.y*1.3+p.y)*0.035*h*h*uP.x;}
+  else if(uKind==3){p.y+=sin(p.x*2.1+uT*1.3)*0.035+cos(p.z*2.6-uT*1.1)*0.03+sin((p.x+p.z)*4.+uT*2.)*0.012;}
+  else if(uKind==4&&p.y>uP.z){vec2 h=vec2(uP.w,uP.z);p.xy=h+rot(p.xy-h,uP.x);n.xy=rot(n.xy,uP.x);}
+  vec4 wp=uM*vec4(p,1.);
+  bool ds=dot(n,n)<0.25;
+  vec3 tc=normalize(uCam-wp.xyz);
+  vec3 wn=ds?vec3(0.,1.,0.):normalize(mat3(uM)*n);
+  float ndv=dot(wn,tc);
+  vU=aC;
+  if(!ds&&ndv<-0.15){gl_Position=vec4(0.,0.,2.,1.);vC=vec3(0.);return;}
+  vec3 L=normalize(vec3(0.4,1.,0.3));
+  float lam=ds?0.6:max(dot(wn,L),0.);
+  bool inW=abs(wp.x)<uTank.x+0.02&&abs(wp.z)<uTank.y+0.02&&wp.y<uTank.w+0.06&&wp.y>-0.01;
+  float depth=clamp((uTank.w-wp.y)/uTank.w,0.,1.);
+  float caus=0.;
+  if(inW){vec2 q=wp.xz*2.3;float c=sin(q.x+uT*0.7+sin(q.y*1.3+uT*0.9))*sin(q.y*1.1-uT*0.5+sin(q.x*0.8-uT*0.4));caus=smoothstep(0.45,0.9,c)*max(ds?0.6:wn.y,0.)*(1.-depth*0.5);}
+  float li=0.4+0.62*lam+0.45*caus;
+  if(inW)li*=mix(1.06,0.74,depth);
+  li=floor(li*6.+0.5)/6.;
+  vec3 col=aK*uTint.rgb;
+  col=mix(col,vec3(dot(col,vec3(0.3,0.5,0.2)))*0.85+0.08,uTint.a);
+  float hs=fract(sin(dot(aP,vec3(12.9898,78.233,37.719)))*43758.5453);
+  col*=li*(0.94+0.09*hs);
+  if(!ds&&ndv<0.2)col*=0.6;
+  if(inW&&uKind!=3){float f=clamp((length(uCam-wp.xyz)-uFog.x)/uFog.y,0.,1.);col=mix(col,vec3(0.09,0.36,0.46)*(1.1-depth*0.4),0.06+f*0.42);}
+  vC=col;
+  vec4 vp=uV*wp;vp.xy+=aC*uHalf;
+  gl_Position=uPr*vp;
+}`;
+const FS=`#version 300 es
+precision mediump float;
+in vec3 vC;in vec2 vU;uniform float uA,uDbg;out vec4 o;
+void main(){if(uDbg>0.5&&dot(vU,vU)>0.8)discard;o=vec4(vC*uA,uA);}`;
+const GVS=`#version 300 es
+layout(location=0) in vec3 p;uniform mat4 uPV;void main(){gl_Position=uPV*vec4(p,1.);}`;
+const GFS=`#version 300 es
+precision mediump float;uniform vec4 uC;out vec4 o;void main(){o=uC;}`;
+function prog(v,f){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(sh));gl.attachShader(p,sh);}gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));return p;}
+const SP=prog(VS,FS),GP=prog(GVS,GFS);
+const U={};for(const n of['uM','uV','uPr','uCam','uHalf','uT','uKind','uP','uTint','uTank','uFog','uA','uDbg'])U[n]=gl.getUniformLocation(SP,n);
+const GU={pv:gl.getUniformLocation(GP,'uPV'),c:gl.getUniformLocation(GP,'uC')};
+
+/* ---------- splat models ---------- */
+const quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+function upload(a){
+  const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a),gl.STATIC_DRAW);
+  for(let i=0;i<3;i++){gl.enableVertexAttribArray(1+i);gl.vertexAttribPointer(1+i,3,gl.FLOAT,false,36,i*12);gl.vertexAttribDivisor(1+i,1);}
+  gl.bindVertexArray(null);return{vao,buf,n:a.length/9};
+}
+let PART=0;
+// Sample an SDF on a lattice of spacing T: every lattice point in the thin shell just inside the surface becomes one texel.
+function build(sdf,col,b,T,skip){
+  const out=[],e=T*0.5;
+  for(let i=Math.ceil(b[0]/T);i*T<=b[3];i++){const x=i*T;
+  for(let k=Math.ceil(b[2]/T);k*T<=b[5];k++){const z=k*T;if(skip&&skip(x,z))continue;
+  for(let j=Math.ceil(b[1]/T);j*T<=b[4];j++){const y=j*T;
+    const d=sdf(x,y,z);if(!(d<=0&&d>-T*1.05))continue;
+    const part=PART;
+    let nx=sdf(x+e,y,z)-sdf(x-e,y,z),ny=sdf(x,y+e,z)-sdf(x,y-e,z),nz=sdf(x,y,z+e)-sdf(x,y,z-e);
+    const l=hypot(nx,ny,nz);if(l>1e-9){nx/=l;ny/=l;nz/=l;}else{nx=ny=nz=0;}
+    const c=col(x,y,z,nx,ny,nz,part);if(!c)continue;
+    if(c[3]){nx=ny=nz=0;}
+    out.push(x,y,z,nx,ny,nz,c[0],c[1],c[2]);
+  }}}
+  return upload(out);
+}
+function ell(x,y,z,a,b,c){const k0=hypot(x/a,y/b,z/c),k1=hypot(x/(a*a),y/(b*b),z/(c*c));return k0*(k0-1)/k1;}
+function box(x,y,z,a,b,c){const qx=abs(x)-a,qy=abs(y)-b,qz=abs(z)-c;return hypot(max(qx,0),max(qy,0),max(qz,0))+min(max(qx,qy,qz),0);}
+function fan(x,y,z,x0,x1,h0,h1,th){const t=cl((x0-x)/(x0-x1),0,1);return max(x-x0,x1-x,abs(y)-(h0+(h1-h0)*t),abs(z)-th);}
+function smin(a,b,k){const h=max(k-abs(a-b),0)/k;return min(a,b)-h*h*k*0.25;}
+function cap(x,y,z,ax,ay,az,bx,by,bz,r){const px=x-ax,py=y-ay,pz=z-az,ux=bx-ax,uy=by-ay,uz=bz-az;const h=cl((px*ux+py*uy+pz*uz)/(ux*ux+uy*uy+uz*uz),0,1);return hypot(px-ux*h,py-uy*h,pz-uz*h)-r;}
+function boxFrame(px,py,pz,bx,by,bz,e){px=abs(px)-bx;py=abs(py)-by;pz=abs(pz)-bz;const qx=abs(px+e)-e,qy=abs(py+e)-e,qz=abs(pz+e)-e;
+  const f=(a,b,c)=>hypot(max(a,0),max(b,0),max(c,0))+min(max(a,b,c),0);return min(f(px,qy,qz),f(qx,py,qz),f(qx,qy,pz));}
+function eye(x,y,z,ex,ey,r){if(abs(z)<0.03)return null;const d=hypot(x-ex,y-ey);return d<r*0.55?[0.04,0.04,0.07]:d<r?[0.97,0.97,0.92]:null;}
+const DS=c=>[c[0],c[1],c[2],1];
+
+const FISH={
+  guppy:{sc:[0.8,1.1,1.4],grow:[2,4],drop:[null,'silver','gold'],every:10,hungry:28,speed:0.8,b:[-0.85,-0.36,-0.2,0.5,0.36,0.2],
+    sdf(x,y,z){let d=ell(x-0.05,y,z,0.42,0.19,0.12);PART=0;
+      let f=fan(x,y,z,-0.28,-0.8,0.03,0.27,0.012);if(f<d){d=f;PART=1;}
+      const top=0.14+0.14*max(0,1-abs(x+0.05)/0.16);f=max(abs(x+0.05)-0.16,y-top,0.08-y,abs(z)-0.012);if(f<d){d=f;PART=1;}
+      return d;},
+    col(x,y,z,nx,ny,nz,p){
+      if(p==1){const s=sin(x*38)>0.55||hash(x,y,0)>0.85;return DS(s?[0.85,0.22,0.18]:[1,0.5,0.2]);}
+      const e=eye(x,y,z,0.32,0.04,0.09);if(e)return e;
+      let c=mix([1,0.87,0.4],[0.16,0.68,0.6],cl((y+0.1)/0.22,0,1));
+      if(y>0&&hash(x,y,z)>0.8)c=mix(c,[0.08,0.35,0.42],0.6);return c;}},
+  sunfin:{sc:[0.9,1.15,1.4],grow:[3,5],drop:['silver','gold','gold'],every:9,hungry:32,speed:0.9,b:[-0.65,-0.36,-0.2,0.42,0.4,0.2],
+    sdf(x,y,z){let d=ell(x-0.02,y,z,0.36,0.25,0.13);PART=0;
+      let f=fan(x,y,z,-0.26,-0.6,0.06,0.22,0.012);if(f<d){d=f;PART=1;}
+      const top=0.2+0.13*max(0,1-abs(x+0.02)/0.2);f=max(abs(x+0.02)-0.2,y-top,0.12-y,abs(z)-0.012);if(f<d){d=f;PART=1;}
+      const bot=-(0.18+0.09*max(0,1-abs(x+0.06)/0.12));f=max(abs(x+0.06)-0.12,bot-y,y+0.12,abs(z)-0.012);if(f<d){d=f;PART=1;}
+      return d;},
+    col(x,y,z,nx,ny,nz,p){
+      if(p==1)return DS(x<-0.52||y>0.3||y<-0.24?[0.1,0.08,0.08]:[1,0.55,0.12]);
+      const e=eye(x,y,z,0.26,0.06,0.085);if(e)return e;
+      for(const bx of[0.17,-0.13]){const dd=abs(x-bx);if(dd<0.04)return[0.98,0.97,0.95];if(dd<0.065)return[0.1,0.08,0.08];}
+      return[1,0.47,0.08];}},
+  puffer:{sc:[0.95,1.25,1.6],grow:[3,6],drop:[null,'gold','gem'],every:14,hungry:40,speed:0.55,b:[-0.55,-0.4,-0.38,0.42,0.42,0.38],
+    sdf(x,y,z){let d=ell(x,y,z,0.36,0.31,0.29)-0.02*max(0,sin(x*30)*sin(y*30+1)*sin(z*30+2));PART=0;
+      let f=fan(x,y,z,-0.3,-0.52,0.04,0.15,0.012);if(f<d){d=f;PART=1;}
+      f=max(abs(x+0.12)-0.07,y-0.38,0.25-y,abs(z)-0.012);if(f<d){d=f;PART=1;}
+      return d;},
+    col(x,y,z,nx,ny,nz,p){
+      if(p==1)return DS([0.85,0.68,0.3]);
+      const e=eye(x,y,z,0.22,0.1,0.1);if(e)return e;
+      if(y<-0.1)return[0.97,0.94,0.85];
+      if(sin(x*22)*sin(z*22+y*9)>0.5)return[0.52,0.34,0.16];
+      return[0.93,0.79,0.4];}}
+};
+const COIN={silver:15,gold:35,gem:150,pearl:250};
+const FOODV=[0,1,1.6,2.5];
+
+let TEX=0.055,MD={},TOTAL=0;
+function buildAll(){
+  for(const k in MD){gl.deleteBuffer(MD[k].buf);gl.deleteVertexArray(MD[k].vao);}
+  MD={};const T=TEX;
+  for(const s in FISH){const F=FISH[s];for(let i=0;i<3;i++)MD[s+i]=build(F.sdf,F.col,F.b,T/F.sc[i]);}
+  [[0.6,0.38,0.2],[0.95,0.42,0.22],[0.4,0.85,0.35]].forEach((c,i)=>MD['pellet'+(i+1)]=build((x,y,z)=>hypot(x,y,z)-0.075,()=>c,[-0.1,-0.1,-0.1,0.1,0.1,0.1],T));
+  const coin=(rim,mid,hi)=>build((x,y,z)=>max(hypot(x,y)-0.17,abs(z)-0.035),(x,y,z,nx,ny,nz)=>{const r=hypot(x,y);if(r>0.125)return rim;if(abs(nz)>0.6&&abs(x)<0.045&&abs(y)<0.085)return hi;return mid;},[-0.2,-0.2,-0.06,0.2,0.2,0.06],T);
+  MD.gold=coin([0.82,0.56,0.1],[1,0.82,0.22],[1,0.96,0.6]);
+  MD.silver=coin([0.55,0.6,0.66],[0.82,0.86,0.9],[1,1,1]);
+  MD.gem=build((x,y,z)=>(abs(x)+abs(y)*0.8+abs(z)-0.16)*0.577,(x,y,z,nx,ny,nz)=>nx*ny>0?[0.55,1,0.95]:[0.2,0.75,0.85],[-0.22,-0.22,-0.22,0.22,0.22,0.22],T);
+  MD.pearl=build((x,y,z)=>hypot(x,y,z)-0.11,(x,y,z)=>y>0.04&&x<0?[1,1,1]:[0.98,0.88,0.93],[-0.14,-0.14,-0.14,0.14,0.14,0.14],T);
+  MD.bubble=build((x,y,z)=>hypot(x,y,z)-0.07,(x,y,z)=>y>0.02&&x<0.01?[1,1,1]:[0.62,0.88,0.98],[-0.1,-0.1,-0.1,0.1,0.1,0.1],T);
+  MD.snail=build((x,y,z)=>{
+      let d=smin(ell(x-0.05,y-0.07,z,0.4,0.08,0.13),ell(x-0.38,y-0.13,z,0.1,0.1,0.1),0.08);PART=0;
+      const s=ell(x+0.05,y-0.29,z,0.23,0.23,0.16);if(s<d){d=s;PART=1;}
+      for(const sz of[-1,1]){const c=cap(x,y,z,0.42,0.18,sz*0.05,0.5,0.38,sz*0.08,0.028);if(c<d){d=c;PART=2;}}
+      return d;},
+    (x,y,z,nx,ny,nz,p)=>{
+      if(p==2)return y>0.33?[0.05,0.05,0.05]:[0.85,0.74,0.55];
+      if(p==1){const a=atan2(y-0.29,x+0.05),r=hypot(x+0.05,y-0.29);return sin(a+r*42)>0?[0.74,0.33,0.2]:[0.97,0.66,0.36];}
+      return[0.86,0.76,0.56];},[-0.35,-0.02,-0.25,0.6,0.5,0.25],T);
+  MD.clam=build((x,y,z)=>{
+      const e=ell(x,y,z,0.42,0.16,0.36)-0.01*sin(atan2(z,x+0.42)*18);let d=abs(e)-0.02;PART=0;
+      const m=max((hypot(x/0.36,z/0.3)-1)*0.3,abs(y)-0.005);if(m<d){d=m;PART=1;}
+      return d;},
+    (x,y,z,nx,ny,nz,p)=>p==1?DS([1,0.68,0.74]):sin(atan2(z,x+0.42)*18)>0?[0.76,0.6,0.88]:[0.58,0.44,0.76],[-0.46,-0.2,-0.42,0.46,0.2,0.42],T);
+  const kelp=h=>build((x,y,z)=>{
+      let d=cap(x,y,z,0,0,0,0,h,0,0.06);PART=0;
+      for(let i=0;0.3+i*0.32<h-0.1;i++){const s=i%2?1:-1,yi=0.3+i*0.32;const l=ell(x-s*0.2,y-yi-0.06-(x*s)*0.35,z,0.21,0.07,0.06);if(l<d){d=l;PART=1;}}
+      return d;},
+    (x,y,z,nx,ny,nz,p)=>DS(mix([0.12,0.42,0.2],p?[0.45,0.82,0.34]:[0.3,0.62,0.25],cl(y/h,0,1)*0.8+hash(x,y,z)*0.2)),[-0.45,-0.05,-0.12,0.45,h+0.2,0.12],T);
+  MD.kelp0=kelp(2.1);MD.kelp1=kelp(1.4);
+  const rockCol=(x,y,z,nx,ny)=>ny>0.62?mix([0.3,0.55,0.28],[0.42,0.68,0.32],hash(x,y,z)):mix([0.42,0.42,0.46],[0.6,0.58,0.56],hash(x,y,z));
+  MD.rock0=build((x,y,z)=>ell(x,y,z,0.62,0.45,0.5)+0.05*sin(x*7+1)*sin(y*6)*sin(z*8+2),rockCol,[-0.75,-0.5,-0.65,0.75,0.55,0.65],T);
+  MD.rock1=build((x,y,z)=>{const q=hypot(x,y)-0.72;return hypot(q,z)-0.21+0.04*sin(x*9)*sin(y*8+z*6);},rockCol,[-1,-0.15,-0.3,1,1,0.3],T);
+  MD.chest=build((x,y,z)=>{
+      let d=max(box(x,y-0.2,z,0.34,0.2,0.24),-box(x,y-0.36,z,0.3,0.2,0.2));PART=0;
+      const g=box(x,y-0.27,z,0.29,0.015,0.19);if(g<d){d=g;PART=2;}
+      const lid=max(max(hypot(x,y-0.41)-0.34,abs(z)-0.24,0.41-y),-max(hypot(x,y-0.41)-0.3,abs(z)-0.2));if(lid<d){d=lid;PART=1;}
+      return d;},
+    (x,y,z,nx,ny,nz,p)=>{
+      if(p==2)return hash(x,y,z)>0.6?[1,0.95,0.55]:[1,0.78,0.2];
+      if(abs(z)>0.19&&abs(z)<0.23&&abs(nz)<0.5)return[0.95,0.75,0.2];
+      if(x>0.33&&abs(z)<0.06&&y>0.26&&y<0.5)return[1,0.82,0.25];
+      if(abs(x)>0.3&&p==0)return[0.95,0.75,0.2];
+      return(y*10%1)<0.18?[0.36,0.2,0.1]:[0.56,0.33,0.15];},[-0.4,-0.02,-0.3,0.4,0.8,0.3],T);
+  MD.bubbler=build((x,y,z)=>max(max(hypot(x,z)-0.16,abs(y-0.11)-0.11),-max(hypot(x,z)-0.06,-y+0.17)),(x,y,z)=>mix([0.36,0.46,0.5],[0.5,0.62,0.66],hash(x,y,z)),[-0.2,-0.02,-0.2,0.2,0.25,0.2],T);
+  MD.shell=build((x,y,z)=>{
+      let d=box(x,y-0.1,z,0.32,0.1,0.24);PART=0;
+      const px=x,py=y-0.22,r=hypot(px,py),a=atan2(py,px),R=0.68*(1+0.05*cos(a*16));
+      const s=max(r-R,abs(z)-(0.03+0.08*max(0,1-r/0.7)),-py);if(s<d){d=s;PART=1;}
+      return d;},
+    (x,y,z,nx,ny,nz,p)=>p==0?mix([0.4,0.42,0.45],[0.55,0.56,0.6],hash(x,y,z)):cos(atan2(y-0.22,x)*16)>0?[1,0.86,0.3]:[0.88,0.62,0.12],[-0.8,-0.02,-0.32,0.8,0.95,0.32],T);
+  // tank pieces
+  MD.frame=build((x,y,z)=>boxFrame(x,y-TH/2,z,HW+0.03,TH/2+0.03,HD+0.03,0.075),(x,y,z,nx,ny)=>ny>0.6?[0.32,0.38,0.4]:[0.15,0.19,0.21],[-HW-0.1,-0.1,-HD-0.1,HW+0.1,TH+0.1,HD+0.1],T,(x,z)=>abs(x)<HW-0.15&&abs(z)<HD-0.15);
+  MD.stand=build((x,y,z)=>box(x,y+0.36,z,HW+0.35,0.36,HD+0.35),(x,y,z)=>y>-0.1?[0.5,0.32,0.18]:sin(x*9+sin(z*3)*2+y*4)>0.6?[0.28,0.16,0.1]:[0.38,0.23,0.14],[-HW-0.4,-0.75,-HD-0.4,HW+0.4,0.02,HD+0.4],T);
+  MD.sand=buildSand(T);MD.water=buildWater(T);
+  TOTAL=0;for(const k in MD)TOTAL+=MD[k].n;
+}
+function buildSand(T){
+  const a=[];
+  const strata=(x,y)=>{const b=floor((y+sin(x*1.3)*0.05)/0.13);return[[0.78,0.64,0.44],[0.68,0.54,0.38],[0.85,0.72,0.5]][((b%3)+3)%3];};
+  for(let x=-HW+T/2;x<HW;x+=T)for(let z=-HD+T/2;z<HD;z+=T){
+    const y=sandH(x,z),e=0.01;let nx=-(sandH(x+e,z)-sandH(x-e,z))/(2*e),nz=-(sandH(x,z+e)-sandH(x,z-e))/(2*e);const l=hypot(nx,1,nz);
+    const h=hash(x,0,z);const c=h>0.975?[0.55,0.52,0.64]:h>0.95?[0.86,0.55,0.45]:mix([0.95,0.84,0.62],[0.82,0.7,0.5],hash(x*3,1,z*3));
+    a.push(x,y,z,nx/l,1/l,nz/l,...c);
+  }
+  for(let x=-HW+T/2;x<HW;x+=T)for(const s of[-1,1]){const z=s*HD,top=sandH(x,z);for(let y=T/2;y<top;y+=T)a.push(x,y,z,0,0,s,...strata(x,y));}
+  for(let z=-HD+T/2;z<HD;z+=T)for(const s of[-1,1]){const x=s*HW,top=sandH(x,z);for(let y=T/2;y<top;y+=T)a.push(x,y,z,s,0,0,...strata(z,y));}
+  return upload(a);
+}
+function buildWater(T){const a=[];for(let x=-HW+T/2;x<HW;x+=T)for(let z=-HD+T/2;z<HD;z+=T)a.push(x,WT,z,0,1,0,0.55,0.86,0.95);return upload(a);}
+
+/* glass: the 4 side faces of the water box and of the full box */
+function glassBox(top){
+  const x0=-HW,x1=HW,y1=top,z0=-HD,z1=HD;
+  const F=[[[1,0,0],[[x1,0,z0],[x1,y1,z0],[x1,y1,z1],[x1,0,z1]]],[[-1,0,0],[[x0,0,z0],[x0,y1,z0],[x0,y1,z1],[x0,0,z1]]],
+           [[0,0,1],[[x0,0,z1],[x1,0,z1],[x1,y1,z1],[x0,y1,z1]]],[[0,0,-1],[[x0,0,z0],[x1,0,z0],[x1,y1,z0],[x0,y1,z0]]]];
+  const v=[];for(const[,c]of F)for(const i of[0,1,2,0,2,3])v.push(...c[i]);
+  const vao=gl.createVertexArray();gl.bindVertexArray(vao);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);gl.bindVertexArray(null);
+  return{vao,faces:F.map(([n,c])=>({n,c:[(c[0][0]+c[2][0])/2,y1/2,(c[0][2]+c[2][2])/2]}))};
+}
+const GW=glassBox(WT),GF=glassBox(TH);
+
+/* ---------- matrices ---------- */
+function persp(f,a,n,r){const t=1/Math.tan(f/2);return[t/a,0,0,0,0,t,0,0,0,0,(r+n)/(n-r),-1,0,0,2*r*n/(n-r),0];}
+function lookAt(e,c){let zx=e[0]-c[0],zy=e[1]-c[1],zz=e[2]-c[2],l=hypot(zx,zy,zz);zx/=l;zy/=l;zz/=l;
+  let xx=zz,xy=0,xz=-zx;l=hypot(xx,xz)||1;xx/=l;xz/=l;const yx=zy*xz-zz*xy,yy=zz*xx-zx*xz,yz=zx*xy-zy*xx;
+  return[xx,yx,zx,0,xy,yy,zy,0,xz,yz,zz,0,-(xx*e[0]+xy*e[1]+xz*e[2]),-(yx*e[0]+yy*e[1]+yz*e[2]),-(zx*e[0]+zy*e[1]+zz*e[2]),1];}
+function mul(a,b){const o=new Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];o[i*4+j]=s;}return o;}
+function inv(m){const[a00,a01,a02,a03,a10,a11,a12,a13,a20,a21,a22,a23,a30,a31,a32,a33]=m;
+  const b00=a00*a11-a01*a10,b01=a00*a12-a02*a10,b02=a00*a13-a03*a10,b03=a01*a12-a02*a11,b04=a01*a13-a03*a11,b05=a02*a13-a03*a12,b06=a20*a31-a21*a30,b07=a20*a32-a22*a30,b08=a20*a33-a23*a30,b09=a21*a32-a22*a31,b10=a21*a33-a23*a31,b11=a22*a33-a23*a32;
+  const d=1/(b00*b11-b01*b10+b02*b09+b03*b08-b04*b07+b05*b06);
+  return[(a11*b11-a12*b10+a13*b09)*d,(a02*b10-a01*b11-a03*b09)*d,(a31*b05-a32*b04+a33*b03)*d,(a22*b04-a21*b05-a23*b03)*d,(a12*b08-a10*b11-a13*b07)*d,(a00*b11-a02*b08+a03*b07)*d,(a32*b02-a30*b05-a33*b01)*d,(a20*b05-a22*b02+a23*b01)*d,(a10*b10-a11*b08+a13*b06)*d,(a01*b08-a00*b10-a03*b06)*d,(a30*b04-a31*b02+a33*b00)*d,(a21*b02-a20*b04-a23*b00)*d,(a11*b07-a10*b09-a12*b06)*d,(a00*b09-a01*b07+a02*b06)*d,(a31*b01-a30*b03-a32*b00)*d,(a20*b03-a21*b01+a22*b00)*d];}
+const xf=(m,x,y,z,w)=>[m[0]*x+m[4]*y+m[8]*z+m[12]*w,m[1]*x+m[5]*y+m[9]*z+m[13]*w,m[2]*x+m[6]*y+m[10]*z+m[14]*w,m[3]*x+m[7]*y+m[11]*z+m[15]*w];
+// model matrix: local +x points along f, upright, uniform scale s
+function basis(p,f,s){let fx=f[0],fy=f[1],fz=f[2];let zx=-fz,zz=fx,l=hypot(zx,zz);if(l<1e-4){zx=0;zz=1;l=1;}zx/=l;zz/=l;
+  const yx=-zz*fy,yy=zz*fx-zx*fz,yz=zx*fy;return new Float32Array([fx*s,fy*s,fz*s,0,yx*s,yy*s,yz*s,0,zx*s,0,zz*s,0,p[0],p[1],p[2],1]);}
+const yawM=(p,a,s=1)=>basis(p,[cos(a),0,sin(a)],s);
+const IDM=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+
+/* ---------- game state ---------- */
+const KEY='chillquarium-v1';
+let G;
+function fresh(){return{money:150,fish:[{sp:'guppy',st:0,meals:0},{sp:'guppy',st:0,meals:0}],snails:[],clams:[],
+  decor:[{t:'kelp',v:0,x:-2.8,z:-1.4,yaw:0.3},{t:'kelp',v:1,x:-2.3,z:-0.9,yaw:1.2},{t:'kelp',v:0,x:2.7,z:-1.5,yaw:2},{t:'rock',v:0,x:1.3,z:-1.2,yaw:0.7}],
+  foodQ:1,foodN:0,feeder:false,shell:false,tex:0.055,earned:0};}
+try{G=JSON.parse(localStorage.getItem(KEY));}catch(e){G=null;}
+if(!G||typeof G.money!=='number'||!Array.isArray(G.fish))G=fresh();
+for(const k in fresh())if(G[k]===undefined)G[k]=fresh()[k];
+TEX=[0.08,0.055,0.04].includes(G.tex)?G.tex:0.055;$('#tex').value=String(TEX);
+function save(){try{localStorage.setItem(KEY,JSON.stringify({...G,fish:G.fish.map(f=>({sp:f.sp,st:f.st,meals:f.meals})),
+  snails:G.snails.map(s=>({x:s.p[0],z:s.p[2]})),clams:G.clams.map(c=>({x:c.x,z:c.z,yaw:c.yaw,t:c.t})),decor:G.decor.map(({t,v,x,z,yaw})=>({t,v,x,z,yaw}))}));}catch(e){}}
+
+const randIn=()=>{const x=rand(-HW+0.6,HW-0.6),z=rand(-HD+0.5,HD-0.5);return[x,rand(sandH(x,z)+0.6,WT-0.4),z];};
+function initFish(f,p){f.p=p||randIn();f.v=[0,0,0];f.dir=[1,0,0];f.tgt=randIn();f.tt=0;f.ct=rand(2,FISH[f.sp].every);f.ph=rand(0,6);f.pop=0;f.hunger=f.hunger??rand(0,0.3);return f;}
+G.fish=G.fish.filter(f=>FISH[f.sp]).map(f=>initFish({sp:f.sp,st:cl(f.st|0,0,2),meals:+f.meals||0}));
+G.snails=G.snails.map(s=>({p:[s.x??s.p?.[0]??0,0,s.z??s.p?.[2]??0],yaw:0,tgt:null}));
+G.clams=G.clams.map(c=>({x:c.x,z:c.z,yaw:c.yaw||0,t:c.t||0,open:0.08,pearl:null}));
+G.decor=G.decor.map(d=>({...d,tm:rand(10,40),lid:0}));
+let pellets=[],coins=[],bubbles=[],feedT=10;
+
+/* ---------- sound ---------- */
+let AC=null,SND=true;
+function snd(f=880,d=0.12,v=0.06,type='sine'){if(!SND)return;try{AC=AC||new AudioContext();const t=AC.currentTime,o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*1.5,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(0.0001,t+d);o.connect(g).connect(AC.destination);o.start(t);o.stop(t+d+0.02);}catch(e){}}
+
+/* ---------- camera ---------- */
+const cam={yaw:0.5,pitch:0.28,dist:11,yT:0.5,pT:0.28,dT:11};
+let PR,VW,PV,IPV,EYE=[0,0,0],FWD=[0,0,-1],lastInput=performance.now();
+const CT=[0,TH*0.42,0];
+
+/* ---------- UI ---------- */
+const SHOP=[
+  {id:'guppy',n:'Guppy',c:'#38c2a0',d:'Grows, then drops silver and gold'},
+  {id:'sunfin',n:'Sunfin',c:'#ff8a2a',d:'Drops coins from day one'},
+  {id:'puffer',n:'Puffer',c:'#e8c766',d:'Slow eater that drops gems'},
+  {id:'snail',n:'Snail',c:'#c97a4a',d:'Picks up coins on the sand'},
+  {id:'clam',n:'Clam',c:'#b49ad6',d:'Grows a pearl. Place on sand'},
+  {id:'foodq',n:'Better food',c:'#e86a3c',d:'Each pellet grows fish more'},
+  {id:'foodn',n:'More food',c:'#a8743d',d:'More pellets in the water'},
+  {id:'feeder',n:'Auto-feeder',c:'#7fb0c0',d:'Feeds hungry fish for free'},
+  {id:'kelp',n:'Kelp',c:'#4caf50',d:'Swaying plant. Place on sand'},
+  {id:'rock',n:'Rock',c:'#8d8f96',d:'Boulder or arch. Place on sand'},
+  {id:'chest',n:'Treasure chest',c:'#b5772f',d:'Pops out a coin now and then'},
+  {id:'bubbler',n:'Bubbler',c:'#9fd3e0',d:'A steady stream of bubbles'},
+  {id:'shell',n:'Golden shell',c:'#ffd34d',d:'The big goal for this tank'}];
+const PRICE={guppy:()=>100,sunfin:()=>500,puffer:()=>1500,snail:()=>400,clam:()=>1200,foodq:()=>[250,800][G.foodQ-1]||0,foodn:()=>120*(G.foodN+1),feeder:()=>1200,kelp:()=>80,rock:()=>120,chest:()=>350,bubbler:()=>150,shell:()=>20000};
+const PLACE={clam:1,kelp:1,rock:1,chest:1,bubbler:1,shell:1};
+const isFish=id=>!!FISH[id];
+function avail(id){
+  if(isFish(id))return G.fish.length<24?'':'Tank full';
+  return{snail:G.snails.length<2?'':'Max 2',clam:G.clams.length<3?'':'Max 3',foodq:G.foodQ<3?'':'Maxed',foodn:G.foodN<6?'':'Maxed',feeder:G.feeder?'Owned':'',shell:G.shell?'Owned':''}[id]||'';}
+const cap_=()=>2+G.foodN;
+$('#shop').innerHTML='<h2>Shop</h2>'+SHOP.map(s=>`<button class="card" id="b-${s.id}" data-id="${s.id}"><s style="background:${s.c}"></s><b>${s.n}</b><em></em><small>${s.d}</small></button>`).join('');
+let placing=null,tipT=0;
+function tip(t,sec=2.5){$('#tip').textContent=t;tipT=sec;}
+function refreshShop(){
+  for(const s of SHOP){const b=$('#b-'+s.id),a=avail(s.id),p=PRICE[s.id]();
+    b.querySelector('em').textContent=a||('$'+p.toLocaleString());
+    let n=s.n;if(s.id==='foodq')n=`Better food ${G.foodQ}/3`;if(s.id==='foodn')n=`More food ${cap_()}/8`;b.querySelector('b').textContent=n;
+    b.disabled=!!a||G.money<p;b.classList.toggle('on',placing===s.id);}
+}
+let shownMoney=-1;
+function hud(){
+  if(shownMoney!==G.money){shownMoney=G.money;$('#money').textContent='$'+floor(G.money).toLocaleString();
+    $('#goalb').style.width=(G.shell?100:min(100,G.money/200))+'%';$('#goalt').textContent=G.shell?'Golden shell won. Keep chilling':'Golden shell: $20,000';refreshShop();}
+}
+$('#shop').addEventListener('click',e=>{const b=e.target.closest('.card');if(!b||b.disabled)return;buy(b.dataset.id);});
+function buy(id){
+  const p=PRICE[id]();if(avail(id)||G.money<p)return;
+  if(PLACE[id]){placing=placing===id?null:id;tip(placing?`Click the sand to place your ${SHOP.find(s=>s.id===id).n.toLowerCase()} (Esc cancels)`:'' ,placing?1e9:0);refreshShop();return;}
+  G.money-=p;snd(520,0.15,0.06,'triangle');
+  if(isFish(id)){const f=initFish({sp:id,st:0,meals:0,hunger:0.4},[rand(-2,2),WT-0.3,rand(-1,1)]);G.fish.push(f);for(let i=0;i<6;i++)bub(f.p[0]+rand(-.2,.2),f.p[1]-rand(0,.3),f.p[2]+rand(-.2,.2));}
+  else if(id==='snail'){const x=rand(-3,3),z=rand(-1.5,1.5);G.snails.push({p:[x,0,z],yaw:rand(0,6),tgt:null});}
+  else if(id==='foodq')G.foodQ++;
+  else if(id==='foodn')G.foodN++;
+  else if(id==='feeder')G.feeder=true;
+  shownMoney=-1;save();
+}
+function place(hit){
+  const id=placing,p=PRICE[id]();if(G.money<p||avail(id)){placing=null;tip('');refreshShop();return;}
+  const x=cl(hit[0],-HW+0.6,HW-0.6),z=cl(hit[2],-HD+0.5,HD-0.5);
+  G.money-=p;snd(400,0.2,0.07,'triangle');
+  if(id==='clam')G.clams.push({x,z,yaw:rand(0,6),t:0,open:0.08,pearl:null});
+  else{if(id==='shell')G.shell=true;G.decor.push({t:id,v:id==='kelp'?(random()<0.5?0:1):id==='rock'?(random()<0.5?0:1):0,x,z,yaw:id==='shell'?-cam.yaw:rand(0,6),tm:rand(10,40),lid:0});
+    if(id==='shell'){tip('The golden shell is yours. Your tank is complete!',5);snd(660,0.5,0.08);setTimeout(()=>snd(990,0.6,0.07),180);for(let i=0;i<40;i++)bub(x+rand(-.6,.6),sandH(x,z)+rand(0,.8),z+rand(-.3,.3));}}
+  for(let i=0;i<8;i++)bub(x+rand(-.3,.3),sandH(x,z)+0.1,z+rand(-.3,.3));
+  placing=null;if($('#tip').textContent.startsWith('Click the sand'))tip('');shownMoney=-1;save();
+}
+const fx=$('#fx');
+function pop(t,p,cls=''){const s=toScreen(p);if(!s)return;const d=document.createElement('div');d.className='pop '+cls;d.textContent=t;d.style.left=s[0]+'px';d.style.top=s[1]+'px';fx.appendChild(d);setTimeout(()=>d.remove(),1000);}
+let resetArm=0;
+$('#reset').onclick=()=>{if(performance.now()-resetArm<3000){G=fresh();G.tex=TEX;G.fish.forEach(f=>initFish(f));G.decor.forEach(d=>{d.tm=20;d.lid=0;});pellets=[];coins=[];bubbles=[];placing=null;shownMoney=-1;save();tip('Fresh tank',2);$('#reset').textContent='Reset';resetArm=0;}
+  else{resetArm=performance.now();$('#reset').textContent='Sure? Click again';setTimeout(()=>$('#reset').textContent='Reset',3000);}};
+let DEBUG=false;
+$('#dbg').onclick=e=>{DEBUG=!DEBUG;e.currentTarget.setAttribute('aria-pressed',DEBUG);};
+$('#snd').onclick=e=>{SND=!SND;e.currentTarget.setAttribute('aria-pressed',SND);};
+$('#tex').onchange=e=>{TEX=+e.target.value;G.tex=TEX;buildAll();stats();save();};
+const stats=()=>$('#stats').textContent=`${(TOTAL/1000).toFixed(1)}k splat templates`;
+
+/* ---------- picking ---------- */
+function ray(cx,cy){const r=cv.getBoundingClientRect(),nx=(cx-r.left)/r.width*2-1,ny=1-(cy-r.top)/r.height*2;
+  const a=xf(IPV,nx,ny,-1,1),b=xf(IPV,nx,ny,1,1);const o=[a[0]/a[3],a[1]/a[3],a[2]/a[3]],e=[b[0]/b[3],b[1]/b[3],b[2]/b[3]];
+  const l=hypot(e[0]-o[0],e[1]-o[1],e[2]-o[2]);return{o,d:[(e[0]-o[0])/l,(e[1]-o[1])/l,(e[2]-o[2])/l]};}
+function toScreen(p){const c=xf(PV,p[0],p[1],p[2],1);if(c[3]<=0)return null;return[(c[0]/c[3]*0.5+0.5)*cv.clientWidth,(0.5-c[1]/c[3]*0.5)*cv.clientHeight];}
+function coinAt(cx,cy){const r=cv.getBoundingClientRect(),x=cx-r.left,y=cy-r.top;let best=null,bd=34;
+  for(const c of coins){const s=toScreen(c.p);if(!s)continue;const d=hypot(s[0]-x,s[1]-y);if(d<bd){bd=d;best=c;}}return best;}
+function sandHit(R){for(let t=0;t<60;t+=0.03){const x=R.o[0]+R.d[0]*t,y=R.o[1]+R.d[1]*t,z=R.o[2]+R.d[2]*t;if(abs(x)<HW&&abs(z)<HD&&y<=sandH(x,z)&&y>-0.2)return[x,y,z];}return null;}
+function waterHit(R){const n=FWD,den=R.d[0]*n[0]+R.d[1]*n[1]+R.d[2]*n[2];if(abs(den)<1e-4)return null;
+  const t=((CT[0]-R.o[0])*n[0]+(CT[1]-R.o[1])*n[1]+(CT[2]-R.o[2])*n[2])/den;if(t<0)return null;
+  const p=[R.o[0]+R.d[0]*t,R.o[1]+R.d[1]*t,R.o[2]+R.d[2]*t];
+  if(abs(p[0])>HW+0.4||abs(p[2])>HD+0.4||p[1]<-0.3||p[1]>TH+0.6)return null;
+  p[0]=cl(p[0],-HW+0.3,HW-0.3);p[2]=cl(p[2],-HD+0.3,HD-0.3);p[1]=cl(p[1],sandH(p[0],p[2])+0.3,WT-0.15);return p;}
+function collect(c,by){coins.splice(coins.indexOf(c),1);const v=COIN[c.k];G.money+=v;G.earned+=v;pop('+$'+v,c.p);snd(c.k==='gem'||c.k==='pearl'?1320:c.k==='gold'?1040:880,0.12);if(c.owner){c.owner.t=0;c.owner.pearl=null;}shownMoney=-1;}
+function click(cx,cy){
+  if(placing){const h=sandHit(ray(cx,cy));if(h)place(h);else tip('Click on the sand inside the tank',2);return;}
+  const c=coinAt(cx,cy);if(c){collect(c);return;}
+  const p=waterHit(ray(cx,cy));if(!p)return;
+  if(pellets.length>=cap_()){tip(`Only ${cap_()} pellets at a time. Buy More food for extra`,2);return;}
+  if(G.money<5){tip('Not enough money for food',2);return;}
+  G.money-=5;shownMoney=-1;pellets.push({p,q:G.foodQ,life:6,landed:false});snd(300,0.08,0.05,'triangle');
+}
+
+/* ---------- input ---------- */
+const ptrs=new Map();let drag=false,down=null,pinch=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);lastInput=performance.now();
+  if(ptrs.size===1){down=[e.clientX,e.clientY];drag=false;}else{drag=true;const[a,b]=[...ptrs.values()];pinch=hypot(a[0]-b[0],a[1]-b[1]);}});
+cv.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId)){cv.className=placing?'place':coinAt(e.clientX,e.clientY)?'hot':'';return;}
+  const prev=ptrs.get(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);lastInput=performance.now();
+  if(ptrs.size===2){const[a,b]=[...ptrs.values()],d=hypot(a[0]-b[0],a[1]-b[1]);if(pinch)cam.dT=cl(cam.dT*pinch/d,6,24);pinch=d;return;}
+  if(down&&hypot(e.clientX-down[0],e.clientY-down[1])>5)drag=true;
+  if(drag){cam.yT+=(e.clientX-prev[0])*0.008;cam.pT=cl(cam.pT+(e.clientY-prev[1])*0.006,-0.12,1.4);cv.className='drag';}});
+const up=e=>{if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);if(ptrs.size===0){if(!drag&&down&&e.type==='pointerup')click(e.clientX,e.clientY);down=null;drag=false;pinch=0;cv.className=placing?'place':'';}};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('wheel',e=>{e.preventDefault();lastInput=performance.now();cam.dT=cl(cam.dT*exp(e.deltaY*0.0012),6,24);},{passive:false});
+addEventListener('keydown',e=>{if(e.target.closest('select'))return;lastInput=performance.now();
+  if(e.key==='Escape'&&placing){placing=null;tip('');refreshShop();}
+  if(e.key==='ArrowLeft')cam.yT-=0.15;if(e.key==='ArrowRight')cam.yT+=0.15;
+  if(e.key==='ArrowUp')cam.pT=cl(cam.pT+0.1,-0.12,1.4);if(e.key==='ArrowDown')cam.pT=cl(cam.pT-0.1,-0.12,1.4);
+  if(e.key==='+'||e.key==='=')cam.dT=cl(cam.dT*0.9,6,24);if(e.key==='-')cam.dT=cl(cam.dT*1.1,6,24);});
+
+/* ---------- simulation ---------- */
+function bub(x,y,z){if(bubbles.length<160)bubbles.push({p:[x,y,z],ph:rand(0,6),s:rand(0.6,1.2)});}
+function spawnCoin(k,p){coins.push({k,p:[p[0],p[1],p[2]],landed:false,life:25,spin:rand(0,6)});}
+let TIME=0;
+function update(dt){
+  TIME+=dt;
+  for(const f of G.fish){
+    const S=FISH[f.sp],sc=S.sc[f.st];
+    f.hunger=min(1.2,f.hunger+dt/S.hungry);
+    let sp=S.speed,tgt=null,food=null;
+    if(f.hunger>0.35&&pellets.length){let bd=1e9;for(const q of pellets){const d=hypot(q.p[0]-f.p[0],q.p[1]-f.p[1],q.p[2]-f.p[2]);if(d<bd){bd=d;food=q;}}tgt=food.p;sp*=1.9;}
+    if(!tgt){f.tt-=dt;if(f.tt<=0||hypot(f.tgt[0]-f.p[0],f.tgt[1]-f.p[1],f.tgt[2]-f.p[2])<0.4){f.tgt=randIn();f.tt=rand(3,8);}tgt=f.tgt;if(f.hunger>0.8)sp*=0.55;}
+    let dx=tgt[0]-f.p[0],dy=tgt[1]-f.p[1],dz=tgt[2]-f.p[2];const dl=hypot(dx,dy,dz)||1;
+    const k=min(1,dt*1.6),w=[dx/dl,dy/dl*0.7,dz/dl];for(let i=0;i<3;i++)f.v[i]+=(w[i]*sp-f.v[i])*k;
+    for(let i=0;i<3;i++)f.p[i]+=f.v[i]*dt;
+    f.p[0]=cl(f.p[0],-HW+0.45*sc+0.1,HW-0.45*sc-0.1);f.p[2]=cl(f.p[2],-HD+0.35,HD-0.35);f.p[1]=cl(f.p[1],sandH(f.p[0],f.p[2])+0.3*sc+0.1,WT-0.2);
+    const vl=hypot(...f.v);if(vl>0.03){
+      // keep fish mostly level: pitch is capped, and a near-vertical swim keeps the old heading
+      const hv=hypot(f.v[0],f.v[2]);let hx,hz;if(hv>0.05){hx=f.v[0]/hv;hz=f.v[2]/hv;}else{const ho=hypot(f.dir[0],f.dir[2])||1;hx=f.dir[0]/ho;hz=f.dir[2]/ho;}
+      const ty=cl(f.v[1]/vl,-0.4,0.4),th=Math.sqrt(1-ty*ty),t=[hx*th,ty,hz*th],a=min(1,dt*4);
+      let nd=[f.dir[0]+(t[0]-f.dir[0])*a,f.dir[1]+(t[1]-f.dir[1])*a,f.dir[2]+(t[2]-f.dir[2])*a];if(hypot(nd[0],nd[2])<0.2)nd=t;const nl=hypot(...nd);f.dir=nd.map(v=>v/nl);}
+    if(food&&dl<0.25+0.3*sc){pellets.splice(pellets.indexOf(food),1);f.hunger=0;f.meals+=FOODV[food.q];snd(600,0.06,0.04);
+      if(f.st<2&&f.meals>=S.grow[f.st]){f.st++;f.meals=0;f.pop=1;pop('Grew!',f.p,'g');snd(700,0.25,0.06,'triangle');}}
+    f.ct-=dt;if(f.ct<=0){f.ct=S.every*rand(0.85,1.15);const c=S.drop[f.st];if(c&&f.hunger<0.8)spawnCoin(c,f.p);}
+    f.ph+=dt*(4+vl*7);f.pop=max(0,f.pop-dt*2.5);
+    if(random()<dt*0.08)bub(f.p[0]+f.dir[0]*0.4*sc,f.p[1],f.p[2]+f.dir[2]*0.4*sc);
+  }
+  for(let i=pellets.length;i--;){const q=pellets[i],g=sandH(q.p[0],q.p[2])+0.07;if(q.p[1]>g)q.p[1]=max(g,q.p[1]-0.55*dt);else{q.life-=dt;if(q.life<=0)pellets.splice(i,1);}}
+  for(let i=coins.length;i--;){const c=coins[i];c.spin+=dt*(c.landed?1:3);
+    if(c.owner)continue;
+    const g=sandH(c.p[0],c.p[2])+(c.k==='gem'?0.16:0.17);if(c.p[1]>g){c.p[1]=max(g,c.p[1]-0.7*dt);}else{c.landed=true;c.life-=dt;if(c.life<=0)coins.splice(i,1);}}
+  for(const s of G.snails){
+    if(!s.tgt||!coins.includes(s.tgt)){s.tgt=null;let bd=1e9;for(const c of coins)if(c.landed&&!c.owner){const d=hypot(c.p[0]-s.p[0],c.p[2]-s.p[2]);if(d<bd){bd=d;s.tgt=c;}}}
+    let tx,tz;if(s.tgt){tx=s.tgt.p[0];tz=s.tgt.p[2];}else{if(!s.w||hypot(s.w[0]-s.p[0],s.w[1]-s.p[2])<0.2)s.w=[rand(-HW+0.6,HW-0.6),rand(-HD+0.5,HD-0.5)];tx=s.w[0];tz=s.w[1];}
+    const want=atan2(tz-s.p[2],tx-s.p[0]);let da=want-s.yaw;da=atan2(sin(da),cos(da));s.yaw+=cl(da,-dt*2.5,dt*2.5);
+    const sp=(s.tgt?0.55:0.2)*(abs(da)<1?1:0.3);s.p[0]=cl(s.p[0]+cos(s.yaw)*sp*dt,-HW+0.4,HW-0.4);s.p[2]=cl(s.p[2]+sin(s.yaw)*sp*dt,-HD+0.35,HD-0.35);s.p[1]=sandH(s.p[0],s.p[2])-0.02;
+    if(s.tgt&&hypot(s.tgt.p[0]-s.p[0],s.tgt.p[2]-s.p[2])<0.3){collect(s.tgt);s.tgt=null;}
+  }
+  for(const c of G.clams){c.t+=dt;if(c.t>=40&&!c.pearl){c.pearl={k:'pearl',p:[c.x,sandH(c.x,c.z)+0.2,c.z],landed:true,life:1e9,spin:0,owner:c};coins.push(c.pearl);snd(990,0.3,0.04);}
+    c.open+=((c.pearl?0.62:0.06+0.03*sin(TIME*1.5+c.x))-c.open)*min(1,dt*3);}
+  for(const d of G.decor){
+    if(d.t==='bubbler'){d.tm-=dt;if(d.tm<=0||d.tm>1){d.tm=0.22;bub(d.x+rand(-.03,.03),sandH(d.x,d.z)+0.25,d.z+rand(-.03,.03));}}
+    if(d.t==='chest'){d.tm-=dt;if(d.tm<=0){d.tm=rand(40,55);d.open=2.2;const y=sandH(d.x,d.z);spawnCoin(random()<0.3?'gold':'silver',[cl(d.x+cos(d.yaw)*0.6,-HW+0.3,HW-0.3),y+0.9,cl(d.z+sin(d.yaw)*0.6,-HD+0.3,HD-0.3)]);for(let i=0;i<10;i++)bub(d.x+rand(-.2,.2),y+0.5,d.z+rand(-.2,.2));}
+      d.open=max(0,(d.open||0)-dt);d.lid+=((d.open>0?1.1:0)-d.lid)*min(1,dt*4);}
+  }
+  for(let i=bubbles.length;i--;){const b=bubbles[i];b.p[1]+=dt*0.9*b.s;b.p[0]+=sin(TIME*3+b.ph)*0.15*dt;if(b.p[1]>WT-0.04)bubbles.splice(i,1);}
+  if(G.feeder){feedT-=dt;if(feedT<=0){feedT=10;if(pellets.length<cap_()&&G.fish.some(f=>f.hunger>0.45)){const x=rand(-HW+0.8,HW-0.8),z=rand(-HD+0.6,HD-0.6);pellets.push({p:[x,WT-0.15,z],q:G.foodQ,life:6,landed:false});}}}
+  if(tipT>0){tipT-=dt;if(tipT<=0)$('#tip').textContent='';}
+}
+
+/* ---------- render ---------- */
+const Z4=[0,0,0,0],ONE=[1,1,1,0];
+function draw(m,M,kind=0,P=Z4,tint=ONE,half=1,alpha=1){if(!m||!m.n)return;
+  gl.uniformMatrix4fv(U.uM,false,M);gl.uniform1i(U.uKind,kind);gl.uniform4fv(U.uP,P);gl.uniform4fv(U.uTint,tint);
+  gl.uniform1f(U.uHalf,TEX*(DEBUG?0.34:0.58)*half);gl.uniform1f(U.uA,alpha);gl.bindVertexArray(m.vao);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,m.n);}
+function glass(B,front,c){gl.useProgram(GP);gl.uniformMatrix4fv(GU.pv,false,new Float32Array(PV));gl.uniform4fv(GU.c,c);gl.bindVertexArray(B.vao);
+  B.faces.forEach((f,i)=>{const d=f.n[0]*(EYE[0]-f.c[0])+f.n[1]*(EYE[1]-f.c[1])+f.n[2]*(EYE[2]-f.c[2]);if((d>0)===front)gl.drawArrays(gl.TRIANGLES,i*6,6);});}
+function resize(){const dpr=min(2,devicePixelRatio||1),w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}gl.viewport(0,0,cv.width,cv.height);}
+function render(dt){
+  resize();
+  const k=min(1,dt*9);cam.yaw+=(cam.yT-cam.yaw)*k;cam.pitch+=(cam.pT-cam.pitch)*k;cam.dist+=(cam.dT-cam.dist)*k;
+  const cp=cos(cam.pitch);EYE=[CT[0]+cam.dist*cp*sin(cam.yaw),CT[1]+cam.dist*sin(cam.pitch),CT[2]+cam.dist*cp*cos(cam.yaw)];
+  const fl=cam.dist;FWD=[(CT[0]-EYE[0])/fl,(CT[1]-EYE[1])/fl,(CT[2]-EYE[2])/fl];
+  PR=persp(0.7,cv.width/max(1,cv.height),0.1,100);VW=lookAt(EYE,CT);PV=mul(PR,VW);IPV=inv(PV);
+  gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);gl.disable(gl.BLEND);
+  gl.useProgram(SP);
+  gl.uniformMatrix4fv(U.uV,false,new Float32Array(VW));gl.uniformMatrix4fv(U.uPr,false,new Float32Array(PR));
+  gl.uniform3fv(U.uCam,EYE);gl.uniform1f(U.uT,TIME);gl.uniform4f(U.uTank,HW,HD,TH,WT);gl.uniform2f(U.uFog,cam.dist-5,10);gl.uniform1f(U.uDbg,DEBUG?1:0);
+  draw(MD.stand,IDM);draw(MD.frame,IDM);draw(MD.sand,IDM);
+  for(const d of G.decor){const y=sandH(d.x,d.z);
+    if(d.t==='kelp')draw(MD['kelp'+d.v],yawM([d.x,y-0.05,d.z],d.yaw),2,[1,d.yaw*3,0,0]);
+    else if(d.t==='rock')draw(MD['rock'+d.v],yawM([d.x,y-(d.v?0.08:0.12),d.z],d.yaw));
+    else if(d.t==='chest')draw(MD.chest,yawM([d.x,y-0.04,d.z],d.yaw),4,[d.lid,0,0.405,-0.34]);
+    else if(d.t==='bubbler')draw(MD.bubbler,yawM([d.x,y-0.04,d.z],d.yaw));
+    else if(d.t==='shell')draw(MD.shell,yawM([d.x,y-0.04,d.z],d.yaw));}
+  for(const c of G.clams)draw(MD.clam,yawM([c.x,sandH(c.x,c.z)+0.07,c.z],c.yaw),4,[c.open,0,0.005,-0.42]);
+  for(const s of G.snails)draw(MD.snail,yawM(s.p,s.yaw));
+  for(const f of G.fish){const S=FISH[f.sp],b=1+sin(f.pop*PI)*0.25;const pale=cl((f.hunger-0.75)/0.25,0,1)*0.85;
+    draw(MD[f.sp+f.st],basis(f.p,f.dir,S.sc[f.st]*b),1,[0.07,f.ph,0,0],[1,1,1,pale],b);}
+  for(const c of coins){if(c.landed&&c.life<5&&floor(c.life*6)%2)continue;draw(MD[c.k],yawM(c.p,c.spin));}
+  for(const q of pellets)draw(MD['pellet'+q.q],yawM(q.p,0));
+  for(const b of bubbles)draw(MD.bubble,yawM(b.p,0,b.s));
+  // transparent pass: back glass tint, water surface (depth prepass + EQUAL so each pixel blends once), front glass
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+  glass(GW,false,[0.03*0.55,0.2*0.55,0.26*0.55,0.55]);
+  gl.useProgram(SP);
+  gl.colorMask(false,false,false,false);gl.depthMask(true);draw(MD.water,IDM,3);
+  gl.colorMask(true,true,true,true);gl.depthMask(false);gl.depthFunc(gl.EQUAL);draw(MD.water,IDM,3,Z4,ONE,1,0.42);gl.depthFunc(gl.LEQUAL);
+  glass(GW,true,[0.05*0.12,0.3*0.12,0.38*0.12,0.12]);
+  glass(GF,true,[0.7*0.05,0.9*0.05,1*0.05,0.05]);
+  gl.depthMask(true);gl.disable(gl.BLEND);
+}
+let last=performance.now(),saveT=0;
+function frame(now){const dt=min(0.05,(now-last)/1000);last=now;
+  if(now-lastInput>15000)cam.yT+=dt*0.05;
+  update(dt);render(dt);hud();
+  saveT+=dt;if(saveT>4){saveT=0;save();}
+  requestAnimationFrame(frame);}
+buildAll();stats();refreshShop();
+tip('Welcome! Click the water to feed your guppies',4);
+requestAnimationFrame(frame);
+addEventListener('pagehide',save);
+}
+</script>
+</body>
+</html>
